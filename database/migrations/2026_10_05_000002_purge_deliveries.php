@@ -12,6 +12,8 @@ return new class extends Migration {
         }
 
         if (Schema::hasTable('inventory_logs') && Schema::hasColumn('inventory_logs', 'delivery_id')) {
+            // Look up the actual FK constraint name instead of hardcoding it,
+            // since MySQL may name it differently across environments.
             $fk = DB::selectOne("
                 SELECT CONSTRAINT_NAME
                 FROM information_schema.KEY_COLUMN_USAGE
