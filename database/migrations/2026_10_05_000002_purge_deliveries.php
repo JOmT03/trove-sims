@@ -7,20 +7,28 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration {
     public function up(): void {
-        // MySQL-only cleanup (DROP FOREIGN KEY). Skipped on SQLite, which is only used by the test suite.
         if (DB::getDriverName() !== 'mysql') {
             return;
         }
 
-        if (DB::getDriverName() === 'mysql' && Schema::hasTable('inventory_logs') && Schema::hasColumn('inventory_logs', 'delivery_id')) {
-            // Drop foreign key using exact constraint name first
-            DB::statement('ALTER TABLE `inventory_logs` DROP FOREIGN KEY `inventory_logs_ibfk_2`;');
+        if (Schema::hasTable('inventory_logs') && Schema::hasColumn('inventory_logs', 'delivery_id')) {
+            $fk = DB::selectOne("
+                SELECT CONSTRAINT_NAME
+                FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME   = 'inventory_logs'
+                  AND COLUMN_NAME  = 'delivery_id'
+                  AND REFERENCED_TABLE_NAME IS NOT NULL
+                LIMIT 1
+            ");
 
-            Schema::table('inventory_logs', function (Blueprint $table) {$table->dropColumn('delivery_id');
-            });
+            if ($fk) {
+                DB::statement("ALTER TABLE `inventory_logs` DROP FOREIGN KEY `{$fk->CONSTRAINT_NAME}`, DROP COLUMN `delivery_id`");
+            } else {
+                Schema::table('inventory_logs', function (Blueprint $table) { $table->dropColumn('delivery_id'); });
+            }
         }
 
-        // Drop legacy delivery tables (child first, then parent)
         Schema::dropIfExists('delivery_items');
         Schema::dropIfExists('deliveries');
     }
